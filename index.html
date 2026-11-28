@@ -529,7 +529,7 @@ function renderMoney(){var h="",tot=EX.reduce(function(a,e){return a+e.a},0);
   '<div class="box sumbox"><h3>每人先付了多少</h3>'+rows(paid,tot)+'</div>'+
   '<div class="box sumbox"><h3>每日花費</h3>'+D.map(function(d,k){return'<div class="row"><span>'+d.d+'（'+d.w+'）</span><span>'+yen(byDay[k])+'</span></div><div class="bar"><i style="width:'+byDay[k]/mx*100+'%"></i></div>'}).join("")+'</div>'+
   '<div class="box sumbox"><h3>付款方式</h3>'+rows(meth,tot)+'</div>'+
-  '<div class="box sumbox"><h3>📥 匯出 Excel</h3><div class="hint" style="margin:0 0 8px">每個人的分攤各一列，台幣用目前匯率換算，匯出後可以在 Excel 右上角的匯率欄修改</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-xl="all">匯出全部</button><button class="btn sm" data-xl="me"'+(ME?'':' disabled')+'>匯出我的'+(ME?'（'+esc(ME)+'）':'')+'</button></div>'+(XLMSG?'<div class="hint">'+esc(XLMSG)+'</div>':'')+'</div>';
+  '<div class="box sumbox"><h3>📥 匯出 Excel</h3><div class="hint" style="margin:0 0 8px">每個人的分攤各一列。匯出後可在 Excel 的「每日匯率」工作表填每天的匯率，或在明細最右邊填信用卡實際匯率，台幣會自動重算</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-xl="all">匯出全部</button><button class="btn sm" data-xl="me"'+(ME?'':' disabled')+'>匯出我的'+(ME?'（'+esc(ME)+'）':'')+'</button></div>'+(XLMSG?'<div class="hint">'+esc(XLMSG)+'</div>':'')+'</div>';
  }else{
   h='<div class="box"><label class="hint" style="display:block">成員（用頓號或逗號分隔）<input class="fld" id="sMem" value="'+esc(MEM.join("、"))+'"></label><div class="hint" style="margin-top:10px">匯率（日圓 → 台幣）：'+(AUTO?'自動 1 日圓 ≈ '+AUTO.r.toFixed(4)+' 台幣（'+AUTO.d+'）':(rateMsg||'尚未取得'))+'</div><label class="hint" style="display:block;margin-top:4px">手動指定（選填，留空＝用自動匯率）<input class="fld" id="sRate" type="number" step="0.001" value="'+esc(RATE)+'"></label><button class="btn sm" id="sFetch" style="margin-top:8px">更新今日匯率</button><div class="hint"><a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a></div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm" id="sSave">更新成員</button><button class="btn sm" id="sOut">登出</button><button class="btn sm" id="sClear">'+(armed?'再按一次確認清空':'清空所有記帳')+'</button></div><div class="hint">'+(FB_CONFIG?'雲端同步：'+(STAT||'連線中…')+'（旅程代碼 '+esc(TRIP)+'）':'')+'</div></div>';
  }
@@ -572,7 +572,7 @@ function xesc(t){return String(t).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u00
 function colName(i){var s="";i++;while(i>0){var m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s}
 function sheetXml(sh){var rows=sh.rows,x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0"'+(sh.first?' tabSelected="1"':'')+'><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>'+sh.cols.map(function(w,i){return'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>'}).join("")+'</cols><sheetData>';
  rows.forEach(function(r,ri){x+='<row r="'+(ri+1)+'">';r.forEach(function(c,ci){if(c===null||c===undefined||c==="")return;var o=(typeof c==="object")?c:{v:c},ref=colName(ci)+(ri+1),st=o.s?' s="'+o.s+'"':'';
-  if(o.f!==undefined){var isn=typeof o.v==="number";x+='<c r="'+ref+'"'+st+(isn||o.v===""?'':' t="str"')+'><f>'+xesc(o.f)+'</f><v>'+(o.v===undefined?'':xesc(o.v))+'</v></c>'}
+  if(o.f!==undefined){var isn=typeof o.v==="number";x+='<c r="'+ref+'"'+st+(isn?'':' t="str"')+'><f>'+xesc(o.f)+'</f><v>'+(o.v===undefined?'':xesc(o.v))+'</v></c>'}
   else if(typeof o.v==="number")x+='<c r="'+ref+'"'+st+'><v>'+o.v+'</v></c>';
   else x+='<c r="'+ref+'"'+st+' t="inlineStr"><is><t xml:space="preserve">'+xesc(o.v)+'</t></is></c>'});x+='</row>'});
  x+='</sheetData>'+(sh.filter?'<autoFilter ref="'+sh.filter+'"/>':'')+'</worksheet>';return x}
@@ -592,22 +592,29 @@ function buildXlsx(sheets){var ns='http://schemas.openxmlformats.org/spreadsheet
  f.push({name:"xl/styles.xml",text:H+'<styleSheet xmlns="'+ns+'"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0000"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFBE18A"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'});
  sheets.forEach(function(s,i){s.first=i===0;f.push({name:"xl/worksheets/sheet"+(i+1)+".xml",text:sheetXml(s)})});
  return zipStore(f)}
-function exportXlsx(scope){var rate=effRate(),SN="記帳明細",list=EX.slice().sort(function(a,b){return a.d-b.d||a.id-b.id}),H=["誰的記帳資料","店家","商品項目","金額(日幣)","金額(台幣)","付款方式","誰出錢的","備註","日期","整筆總額(日幣)","分攤方式"],rows=[H.map(function(h){return{v:h,s:1}})],who={},paid={};
+function exportXlsx(scope){var rate=effRate(),SN="記帳明細",RN="每日匯率",list=EX.slice().sort(function(a,b){return a.d-b.d||a.id-b.id}),
+ H=["誰的記帳資料","店家","商品項目","金額(日幣)","金額(台幣)","付款方式","誰出錢的","備註","信用卡手續費","信用卡回饋","退稅金額","退稅手續費","實際退稅金額","日期","整筆總額(日幣)","分攤方式","當日匯率","信用卡實際匯率（自行填寫）"],
+ rows=[H.map(function(h){return{v:h,s:1}})],who={},twd={},paid={},nd=D.length,rng="'"+RN+"'!$A$2:$B$"+(nd+1);
  if(scope==="me"&&!ME){XLMSG="請先選擇「我是誰」";renderMoney();return}
  list.forEach(function(e){var sh=shOf(e),nm=MEM.filter(function(n){return n in sh}).concat(Object.keys(sh).filter(function(n){return MEM.indexOf(n)<0}));
   nm.forEach(function(n){var v=Math.round(sh[n]*100)/100;if(!(v>0))return;if(scope==="me"&&n!==ME)return;
-   var rn=rows.length+1;who[n]=(who[n]||0)+v;
-   rows.push([n,e.s,e.i||"",{v:v,s:2},{f:'IF($N$1="","",ROUND(D'+rn+'*$N$1,0))',v:rate>0?Math.round(v*rate):"",s:2},e.p,e.w,e.n||"",D[e.d]?D[e.d].d+"（"+D[e.d].w+"）":"",{v:e.a,s:2},descTxt(e)])})});
+   var rn=rows.length+1,dl=D[e.d]?D[e.d].d+"（"+D[e.d].w+"）":"",tw=rate>0?Math.round(v*rate):"";who[n]=(who[n]||0)+v;twd[n]=(twd[n]||0)+(tw||0);
+   rows.push([n,e.s,e.i||"",{v:v,s:2},{f:'IF(AND(R'+rn+'="",Q'+rn+'=""),"",ROUND(D'+rn+'*IF(R'+rn+'<>"",R'+rn+',Q'+rn+'),0))',v:tw,s:2},e.p,e.w,e.n||"",null,null,null,null,
+    {f:'IF(AND(K'+rn+'="",L'+rn+'=""),"",N(K'+rn+')-N(L'+rn+'))',v:"",s:2},dl,{v:e.a,s:2},descTxt(e),
+    {f:'IFERROR(IF(VLOOKUP(N'+rn+','+rng+',2,FALSE)>0,VLOOKUP(N'+rn+','+rng+',2,FALSE),""),"")',v:rate>0?rate:"",s:3},null])})});
  EX.forEach(function(e){paid[e.w]=(paid[e.w]||0)+e.a});
  if(rows.length<2){XLMSG=scope==="me"?"沒有跟你有關的記帳可以匯出":"還沒有記帳可以匯出";renderMoney();return}
- rows[0][12]={v:"匯率（日圓→台幣）",s:1};rows[0][13]=rate>0?{v:rate,s:3}:null;rows[1][12]="改這格，台幣欄會自動重算（目前："+(rate>0?"自動／手動匯率":"尚未取得匯率，請自行填入")+"）";
- var last=rows.length,names=Object.keys(who);if(scope==="me")names=[ME];else MEM.concat(Object.keys(paid)).forEach(function(n){if(names.indexOf(n)<0)names.push(n)});
- var S2=[["姓名","實際花費(日幣)","實際花費(台幣)","先付(日幣)","差額(日幣)：正＝還可收回，負＝需付出"].map(function(h){return{v:h,s:1}})];
- names.forEach(function(n,i){var r=i+2,ow=who[n]||0,pd=paid[n]||0;S2.push([n,{f:"SUMIF('"+SN+"'!$A$2:$A$"+last+",A"+r+",'"+SN+"'!$D$2:$D$"+last+")",v:ow,s:2},{f:"IF('"+SN+"'!$N$1=\"\",\"\",ROUND(B"+r+"*'"+SN+"'!$N$1,0))",v:rate>0?Math.round(ow*rate):"",s:2},{v:pd,s:2},{f:"D"+r+"-B"+r,v:pd-ow,s:2}])});
- var bytes=buildXlsx([{name:SN,rows:rows,cols:[14,16,18,12,12,16,12,22,14,14,26,3,22,10],filter:"A1:K"+last},{name:"每人統計",rows:S2,cols:[12,16,16,14,30]}]);
+ var last=rows.length;while(rows.length<5)rows.push([]);
+ rows[0][19]={v:"欄位說明",s:1};rows[1][19]="信用卡手續費、信用卡回饋：台幣";rows[2][19]="退稅金額、退稅手續費、實際退稅金額：日幣（實際退稅金額＝退稅金額－退稅手續費）";rows[3][19]="台幣金額＝日幣×匯率。「信用卡實際匯率」有填就優先使用，沒填就用「每日匯率」工作表裡那一天的匯率";
+ var names=Object.keys(who);if(scope==="me")names=[ME];else MEM.concat(Object.keys(paid)).forEach(function(n){if(names.indexOf(n)<0)names.push(n)});
+ var rg=function(c){return"'"+SN+"'!$"+c+"$2:$"+c+"$"+last},S2=[["姓名","實際花費(日幣)","實際花費(台幣)","信用卡手續費合計","信用卡回饋合計","實際退稅金額合計","先付(日幣)","差額(日幣)：正＝還可收回，負＝需付出"].map(function(h){return{v:h,s:1}})];
+ names.forEach(function(n,i){var r=i+2,ow=who[n]||0,pd=paid[n]||0;S2.push([n,{f:"SUMIF("+rg("A")+",A"+r+","+rg("D")+")",v:ow,s:2},{f:"SUMIF("+rg("A")+",A"+r+","+rg("E")+")",v:twd[n]||0,s:2},{f:"SUMIF("+rg("A")+",A"+r+","+rg("I")+")",v:0,s:2},{f:"SUMIF("+rg("A")+",A"+r+","+rg("J")+")",v:0,s:2},{f:"SUMIF("+rg("A")+",A"+r+","+rg("M")+")",v:0,s:2},{v:pd,s:2},{f:"G"+r+"-B"+r,v:pd-ow,s:2}])});
+ var S3=[[{v:"日期",s:1},{v:"當日匯率（日圓→台幣）",s:1},{v:"說明",s:1}]];
+ D.forEach(function(d,i){S3.push([d.d+"（"+d.w+"）",rate>0?{v:rate,s:3}:null,i===0?"每天填一個匯率，「記帳明細」的台幣金額會自動套用。信用卡刷卡的實際匯率請填在「記帳明細」最右邊的欄位，有填就優先使用":null])});
+ var bytes=buildXlsx([{name:SN,rows:rows,cols:[14,16,18,12,12,16,12,22,14,14,12,12,14,14,14,26,12,22,3,60],filter:"A1:R"+last},{name:"每人統計",rows:S2,cols:[12,16,16,18,16,18,14,30]},{name:RN,rows:S3,cols:[16,24,70]}]);
  var d=new Date(),ymd=d.getFullYear()+("0"+(d.getMonth()+1)).slice(-2)+("0"+d.getDate()).slice(-2),fn="東京記帳_"+(scope==="me"?ME:"全部")+"_"+ymd+".xlsx",blob=new Blob([bytes],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),a=document.createElement("a");
  a.href=URL.createObjectURL(blob);a.download=fn;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);
- XLMSG="已匯出 "+(rows.length-1)+" 列："+fn+(rate>0?"":"（沒有匯率，台幣欄是空的，可在 Excel 填入匯率）");renderMoney()}
+ XLMSG="已匯出 "+(last-1)+" 列："+fn+(rate>0?"":"（目前沒有匯率，請到「每日匯率」工作表填入）");renderMoney()}
 function startEdit(id){var e=EX.filter(function(x){return String(x.id)===String(id)})[0];if(!e)return;
  FS.editId=e.id;FS.d=e.d;FS.s=e.s;FS.a=String(e.a);FS.p=e.p;FS.w=e.w;FS.n=e.n||"";FS.i=e.i||"";FS.msg="";
  var sh=shOf(e);FS.pt={};MEM.forEach(function(n){if(n in sh)FS.pt[n]=(e.m==="custom"?String(Math.round(sh[n]*100)/100):"")});
