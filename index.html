@@ -223,6 +223,7 @@ nav a.on{transform:translateY(-3px)}
 .tbl td{padding:8px 10px;border-top:2px dashed var(--ink);vertical-align:top}
 .tbl td:first-child{white-space:nowrap}
 .cklist{margin:0;padding-left:1.3em;display:grid;gap:8px;line-height:1.6}
+.ex .item{font-size:13px;opacity:.75;margin-left:4px}
 </style>
 </head>
 <body>
@@ -459,7 +460,7 @@ function ld(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catc
 function sv(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 var MEM=ld("tokyo-mem",["惠惠","妹妹","媽媽"]),EX=ld("tokyo-ex",[]),RATE=ld("tokyo-rate","");
 var ME=ld("tokyo-me",""),AUTO=ld("tokyo-auto",null),rateMsg="";
-var FS={d:0,s:"",a:"",p:"現金",w:MEM[0],n:"",pt:{},msg:"",editId:null};
+var FS={d:0,s:"",a:"",p:"現金",w:MEM[0],n:"",i:"",pt:{},msg:"",editId:null},LISTALL=false,XLMSG="";
 function initPt(){FS.pt={};MEM.forEach(function(n){FS.pt[n]=""})}initPt();
 function syncPt(){Object.keys(FS.pt).forEach(function(n){if(MEM.indexOf(n)<0)delete FS.pt[n]})}
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
@@ -502,6 +503,7 @@ function renderMoney(){var h="",tot=EX.reduce(function(a,e){return a+e.a},0);
   '<label>日期<select id="fDay">'+D.map(function(d,k){return'<option value="'+k+'"'+(k===FS.d?' selected':'')+'>'+d.d+'（'+d.w+'）</option>'}).join("")+'</select></label>'+
   '<label>日幣金額<input id="fAmt" type="number" inputmode="numeric" min="0" placeholder="¥" value="'+esc(FS.a)+'"></label>'+
   '<label class="full">店家<input id="fShop" maxlength="40" placeholder="例：一蘭 池袋" value="'+esc(FS.s)+'"></label>'+
+  '<label class="full">商品項目（選填）<input id="fItem" maxlength="60" placeholder="例：拉麵、藥妝、伴手禮" value="'+esc(FS.i)+'"></label>'+
   '<label>付款方式<select id="fPay">'+opts(PAY.indexOf(FS.p)<0?PAY.concat([FS.p]):PAY,FS.p)+'</select></label>'+
   '<label>誰付錢<select id="fWho">'+opts(MEM,FS.w)+'</select></label>'+
   '<div class="full"><div class="lab">誰要分？勾選後可在右邊填各自金額，沒填的人平分剩下的</div><div class="seg" style="margin:0 0 8px"><button data-quick="all">全員均分</button><button data-quick="self">只有付款人</button></div>'+
@@ -510,9 +512,13 @@ function renderMoney(){var h="",tot=EX.reduce(function(a,e){return a+e.a},0);
   '<label class="full">備註（選填）<input id="fNote" maxlength="60" placeholder="例：伴手禮、藥妝" value="'+esc(FS.n)+'"></label>'+
   '<button class="btn full" id="fAdd">'+(FS.editId?'💾 儲存修改':'＋ 新增這一筆')+'</button>'+(FS.editId?'<button class="btn sm full" data-canceledit="1">取消編輯</button>':'')+'</div></div>';
  }else if(mTab==="list"){
-  D.forEach(function(d,k){var l=EX.filter(function(e){return e.d===k});if(!l.length)return;
-   h+='<div class="box sumbox"><h3>'+d.d+'（'+d.w+'）・'+yen(l.reduce(function(a,e){return a+e.a},0))+'</h3>'+l.map(function(e){return'<div class="ex"><div>'+esc(e.s)+'<small>'+esc(e.p)+'・'+esc(e.w)+' 付・'+desc(e)+'</small>'+(e.n?'<small>📝 '+esc(e.n)+'</small>':'')+'</div><span class="amt">'+yen(e.a)+'</span><button data-edit="'+e.id+'" aria-label="編輯">✎</button><button data-del="'+e.id+'" aria-label="刪除">×</button></div>'}).join("")+'</div>'});
-  if(!h)h='<div class="box"><div class="hint">還沒有記帳，到「新增」記第一筆吧。</div></div>';
+  var mine=!!ME&&!LISTALL,shown=0;
+  h=ME?'<div class="seg" style="margin-bottom:10px"><button data-lv="mine"'+(mine?' class="on"':'')+'>跟我有關（'+esc(ME)+'）</button><button data-lv="all"'+(mine?'':' class="on"')+'>全部</button></div>':'';
+  D.forEach(function(d,k){var l=EX.filter(function(e){return e.d===k&&(!mine||e.w===ME||(shOf(e)[ME]||0)>0)});if(!l.length)return;shown+=l.length;
+   var sub=l.reduce(function(a,e){return a+(mine?(shOf(e)[ME]||0):e.a)},0);
+   h+='<div class="box sumbox"><h3>'+d.d+'（'+d.w+'）・'+(mine?'我的分攤 ':'')+yen(sub)+'</h3>'+l.map(function(e){var my=mine?(shOf(e)[ME]||0):0,who=mine?'<small>'+(e.w===ME&&!my?'我代付，沒有我的分攤':'我分攤 '+yen(my)+(e.w!==ME?'（'+esc(e.w)+' 幫我付）':''))+'</small>':'';
+    return'<div class="ex"><div>'+esc(e.s)+(e.i?' <span class="item">'+esc(e.i)+'</span>':'')+'<small>'+esc(e.p)+'・'+esc(e.w)+' 付・'+desc(e)+'</small>'+who+(e.n?'<small>📝 '+esc(e.n)+'</small>':'')+'</div><span class="amt">'+yen(e.a)+'</span><button data-edit="'+e.id+'" aria-label="編輯">✎</button><button data-del="'+e.id+'" aria-label="刪除">×</button></div>'}).join("")+'</div>'});
+  if(!shown)h+='<div class="box"><div class="hint">'+(mine?'還沒有跟你有關的記帳':'還沒有記帳，到「新增」記第一筆吧。')+'</div></div>';
  }else if(mTab==="sum"){
   var paid=group(0,function(e,o){o[e.w]=(o[e.w]||0)+e.a}),owed=group(0,function(e,o){var sh=shOf(e);Object.keys(sh).forEach(function(n){o[n]=(o[n]||0)+sh[n]})}),meth=group(0,function(e,o){o[e.p]=(o[e.p]||0)+e.a}),net={};
   MEM.concat(Object.keys(paid),Object.keys(owed)).forEach(function(n){net[n]=(paid[n]||0)-(owed[n]||0)});
@@ -522,28 +528,31 @@ function renderMoney(){var h="",tot=EX.reduce(function(a,e){return a+e.a},0);
   '<div class="box sumbox"><h3>每人實際花費（含分攤）</h3>'+rows(owed,tot)+'</div>'+
   '<div class="box sumbox"><h3>每人先付了多少</h3>'+rows(paid,tot)+'</div>'+
   '<div class="box sumbox"><h3>每日花費</h3>'+D.map(function(d,k){return'<div class="row"><span>'+d.d+'（'+d.w+'）</span><span>'+yen(byDay[k])+'</span></div><div class="bar"><i style="width:'+byDay[k]/mx*100+'%"></i></div>'}).join("")+'</div>'+
-  '<div class="box sumbox"><h3>付款方式</h3>'+rows(meth,tot)+'</div>';
+  '<div class="box sumbox"><h3>付款方式</h3>'+rows(meth,tot)+'</div>'+
+  '<div class="box sumbox"><h3>📥 匯出 Excel</h3><div class="hint" style="margin:0 0 8px">每個人的分攤各一列，台幣用目前匯率換算，匯出後可以在 Excel 右上角的匯率欄修改</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-xl="all">匯出全部</button><button class="btn sm" data-xl="me"'+(ME?'':' disabled')+'>匯出我的'+(ME?'（'+esc(ME)+'）':'')+'</button></div>'+(XLMSG?'<div class="hint">'+esc(XLMSG)+'</div>':'')+'</div>';
  }else{
   h='<div class="box"><label class="hint" style="display:block">成員（用頓號或逗號分隔）<input class="fld" id="sMem" value="'+esc(MEM.join("、"))+'"></label><div class="hint" style="margin-top:10px">匯率（日圓 → 台幣）：'+(AUTO?'自動 1 日圓 ≈ '+AUTO.r.toFixed(4)+' 台幣（'+AUTO.d+'）':(rateMsg||'尚未取得'))+'</div><label class="hint" style="display:block;margin-top:4px">手動指定（選填，留空＝用自動匯率）<input class="fld" id="sRate" type="number" step="0.001" value="'+esc(RATE)+'"></label><button class="btn sm" id="sFetch" style="margin-top:8px">更新今日匯率</button><div class="hint"><a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a></div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm" id="sSave">更新成員</button><button class="btn sm" id="sOut">登出</button><button class="btn sm" id="sClear">'+(armed?'再按一次確認清空':'清空所有記帳')+'</button></div><div class="hint">'+(FB_CONFIG?'雲端同步：'+(STAT||'連線中…')+'（旅程代碼 '+esc(TRIP)+'）':'')+'</div></div>';
  }
  document.getElementById("mBody").innerHTML=(mTab==="set"?"":meCard())+h;if(mTab==="add")updPrev()}
 var mb=document.getElementById("mBody");
-mb.addEventListener("input",function(ev){var t=ev.target,m={fShop:"s",fAmt:"a",fNote:"n"},isP=t.dataset&&t.dataset.amt!==undefined;if(m[t.id])FS[m[t.id]]=t.value;if(isP)FS.pt[t.dataset.amt]=t.value;if(t.id==="fAmt"||isP)updPrev()});
+mb.addEventListener("input",function(ev){var t=ev.target,m={fShop:"s",fItem:"i",fAmt:"a",fNote:"n"},isP=t.dataset&&t.dataset.amt!==undefined;if(m[t.id])FS[m[t.id]]=t.value;if(isP)FS.pt[t.dataset.amt]=t.value;if(t.id==="fAmt"||isP)updPrev()});
 mb.addEventListener("change",function(ev){var t=ev.target;
  if(t.id==="fDay")FS.d=+t.value;if(t.id==="fPay")FS.p=t.value;if(t.id==="fWho")FS.w=t.value;
  if(t.dataset&&t.dataset.p!==undefined){var n=t.dataset.p,ai=t.parentNode.querySelector("[data-amt]");if(t.checked){FS.pt[n]=FS.pt[n]||"";ai.disabled=false}else{delete FS.pt[n];ai.value="";ai.disabled=true}updPrev()}
  if(t.id==="meSel"){ME=t.value;sv("tokyo-me",ME);renderMoney()}
  if(t.id==="sRate"){RATE=t.value;saveSet()}});
 mb.addEventListener("click",function(ev){var t=ev.target;
+ if(t.dataset&&t.dataset.lv){LISTALL=t.dataset.lv==="all";renderMoney();return}
+ if(t.dataset&&t.dataset.xl){exportXlsx(t.dataset.xl);return}
  if(t.dataset&&t.dataset.quick){if(t.dataset.quick==="all")initPt();else{FS.pt={};FS.pt[FS.w]=""}FS.msg="";renderMoney();return}
  if(t.id==="fAdd"){var a=parseFloat(FS.a);if(!(a>0)){document.getElementById("fAmt").focus();return}
   var r=calcShares(a,FS.pt);if(r.err){document.getElementById("fPrev").textContent="⚠️ "+r.err;return}
   var names=MEM.filter(function(n){return n in FS.pt}),blank=names.every(function(n){return FS.pt[n]===""}),mode=(names.length===1&&names[0]===FS.w)?"self":(blank?(names.length===MEM.length?"all":"with"):"custom");
-  var e={id:FS.editId||Date.now(),d:FS.d,s:(FS.s||"").trim()||"未命名",a:a,p:FS.p,w:FS.w,m:mode,sh:r.sh};var nt=(FS.n||"").trim();if(nt)e.n=nt;
-  FS.msg=(FS.editId?"已更新「":"已新增「")+e.s+"」"+yen(a);FS.editId=null;FS.s="";FS.a="";FS.n="";names.forEach(function(n){FS.pt[n]=""});addEx(e)}
+  var e={id:FS.editId||Date.now(),d:FS.d,s:(FS.s||"").trim()||"未命名",a:a,p:FS.p,w:FS.w,m:mode,sh:r.sh};var nt=(FS.n||"").trim();if(nt)e.n=nt;var ni=(FS.i||"").trim();if(ni)e.i=ni;
+  FS.msg=(FS.editId?"已更新「":"已新增「")+e.s+"」"+yen(a);FS.editId=null;FS.s="";FS.a="";FS.n="";FS.i="";names.forEach(function(n){FS.pt[n]=""});addEx(e)}
  if(t.dataset&&t.dataset.del)delEx(t.dataset.del);
  if(t.dataset&&t.dataset.edit)startEdit(t.dataset.edit);
- if(t.dataset&&t.dataset.canceledit){FS.editId=null;FS.s="";FS.a="";FS.n="";initPt();FS.msg="";renderMoney()}
+ if(t.dataset&&t.dataset.canceledit){FS.editId=null;FS.s="";FS.a="";FS.n="";FS.i="";initPt();FS.msg="";renderMoney()}
  if(t.id==="sFetch"){rateMsg="";fetchRate(true)}
  if(t.id==="sSave"){var m=document.getElementById("sMem").value.split(/[,，、\s]+/).filter(Boolean);if(m.length){MEM=m;FS.w=MEM[0];initPt();saveSet()}}
  if(t.id==="sOut"){try{localStorage.removeItem("tokyo-who")}catch(e){}if(AUTH)AUTH.signOut().then(function(){location.reload()},function(){location.reload()});else location.reload()}
@@ -558,8 +567,49 @@ function showPage(p){document.getElementById("pageMain").hidden=(p!=="main");doc
  if(p==="tax")window.scrollTo(0,0)}
 [].forEach.call(document.querySelectorAll("nav a"),function(a){a.addEventListener("click",function(ev){ev.preventDefault();var h=a.getAttribute("href");
  if(h==="#money"){mTab=mTab==="add"?"add":mTab;showPage("money")}else if(h==="#luggage"){showPage("lug")}else{showPage("main");setTimeout(function(){document.querySelector(h).scrollIntoView()},0)}})});
+function descTxt(e){var sh=shOf(e),nm=Object.keys(sh);if(e.m==="self"||(nm.length===1&&nm[0]===e.w))return"自己的";if(e.m==="all")return"均分";if(e.m==="with")return"均分給 "+nm.join("、");return"分攤 "+nm.map(function(n){return n+" "+Math.round(sh[n])}).join("、")}
+function xesc(t){return String(t).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+function colName(i){var s="";i++;while(i>0){var m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s}
+function sheetXml(sh){var rows=sh.rows,x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0"'+(sh.first?' tabSelected="1"':'')+'><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>'+sh.cols.map(function(w,i){return'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>'}).join("")+'</cols><sheetData>';
+ rows.forEach(function(r,ri){x+='<row r="'+(ri+1)+'">';r.forEach(function(c,ci){if(c===null||c===undefined||c==="")return;var o=(typeof c==="object")?c:{v:c},ref=colName(ci)+(ri+1),st=o.s?' s="'+o.s+'"':'';
+  if(o.f!==undefined){var isn=typeof o.v==="number";x+='<c r="'+ref+'"'+st+(isn||o.v===""?'':' t="str"')+'><f>'+xesc(o.f)+'</f><v>'+(o.v===undefined?'':xesc(o.v))+'</v></c>'}
+  else if(typeof o.v==="number")x+='<c r="'+ref+'"'+st+'><v>'+o.v+'</v></c>';
+  else x+='<c r="'+ref+'"'+st+' t="inlineStr"><is><t xml:space="preserve">'+xesc(o.v)+'</t></is></c>'});x+='</row>'});
+ x+='</sheetData>'+(sh.filter?'<autoFilter ref="'+sh.filter+'"/>':'')+'</worksheet>';return x}
+function crc32(u){var t=crc32.t,c,k,n;if(!t){t=crc32.t=[];for(n=0;n<256;n++){c=n;for(k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}}var r=0xFFFFFFFF;for(var i=0;i<u.length;i++)r=t[(r^u[i])&255]^(r>>>8);return(r^0xFFFFFFFF)>>>0}
+function zipStore(files){var enc=new TextEncoder(),parts=[],cent=[],off=0;
+ files.forEach(function(f){var nm=enc.encode(f.name),data=enc.encode(f.text),crc=crc32(data),sz=data.length,lh=new Uint8Array(30+nm.length),dv=new DataView(lh.buffer);
+  dv.setUint32(0,0x04034b50,true);dv.setUint16(4,20,true);dv.setUint16(6,0x0800,true);dv.setUint16(12,0x21,true);dv.setUint32(14,crc,true);dv.setUint32(18,sz,true);dv.setUint32(22,sz,true);dv.setUint16(26,nm.length,true);lh.set(nm,30);parts.push(lh,data);
+  var ch=new Uint8Array(46+nm.length),cv=new DataView(ch.buffer);cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x0800,true);cv.setUint16(14,0x21,true);cv.setUint32(16,crc,true);cv.setUint32(20,sz,true);cv.setUint32(24,sz,true);cv.setUint16(28,nm.length,true);cv.setUint32(42,off,true);ch.set(nm,46);cent.push(ch);off+=lh.length+sz});
+ var cs=0;cent.forEach(function(c){cs+=c.length});var end=new Uint8Array(22),ev=new DataView(end.buffer);ev.setUint32(0,0x06054b50,true);ev.setUint16(8,files.length,true);ev.setUint16(10,files.length,true);ev.setUint32(12,cs,true);ev.setUint32(16,off,true);
+ var all=parts.concat(cent,[end]),tot=0;all.forEach(function(a){tot+=a.length});var out=new Uint8Array(tot),p=0;all.forEach(function(a){out.set(a,p);p+=a.length});return out}
+function buildXlsx(sheets){var ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships',H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',f=[];
+ f.push({name:"[Content_Types].xml",text:H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sheets.map(function(s,i){return'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'}).join("")+'</Types>'});
+ f.push({name:"_rels/.rels",text:H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>'});
+ var dn=sheets.map(function(s,i){return s.filter?'<definedName name="_xlnm._FilterDatabase" localSheetId="'+i+'" hidden="1">\''+xesc(s.name)+'\'!'+s.filter.replace(/([A-Z]+)(\d+)/g,'$$$1$$$2')+'</definedName>':''}).join("");
+ f.push({name:"xl/workbook.xml",text:H+'<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><bookViews><workbookView/></bookViews><sheets>'+sheets.map(function(s,i){return'<sheet name="'+xesc(s.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>'}).join("")+'</sheets>'+(dn?'<definedNames>'+dn+'</definedNames>':'')+'<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>'});
+ f.push({name:"xl/_rels/workbook.xml.rels",text:H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map(function(s,i){return'<Relationship Id="rId'+(i+1)+'" Type="'+rel+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>'}).join("")+'<Relationship Id="rId'+(sheets.length+1)+'" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>'});
+ f.push({name:"xl/styles.xml",text:H+'<styleSheet xmlns="'+ns+'"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0000"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFBE18A"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'});
+ sheets.forEach(function(s,i){s.first=i===0;f.push({name:"xl/worksheets/sheet"+(i+1)+".xml",text:sheetXml(s)})});
+ return zipStore(f)}
+function exportXlsx(scope){var rate=effRate(),SN="記帳明細",list=EX.slice().sort(function(a,b){return a.d-b.d||a.id-b.id}),H=["誰的記帳資料","店家","商品項目","金額(日幣)","金額(台幣)","付款方式","誰出錢的","備註","日期","整筆總額(日幣)","分攤方式"],rows=[H.map(function(h){return{v:h,s:1}})],who={},paid={};
+ if(scope==="me"&&!ME){XLMSG="請先選擇「我是誰」";renderMoney();return}
+ list.forEach(function(e){var sh=shOf(e),nm=MEM.filter(function(n){return n in sh}).concat(Object.keys(sh).filter(function(n){return MEM.indexOf(n)<0}));
+  nm.forEach(function(n){var v=Math.round(sh[n]*100)/100;if(!(v>0))return;if(scope==="me"&&n!==ME)return;
+   var rn=rows.length+1;who[n]=(who[n]||0)+v;
+   rows.push([n,e.s,e.i||"",{v:v,s:2},{f:'IF($N$1="","",ROUND(D'+rn+'*$N$1,0))',v:rate>0?Math.round(v*rate):"",s:2},e.p,e.w,e.n||"",D[e.d]?D[e.d].d+"（"+D[e.d].w+"）":"",{v:e.a,s:2},descTxt(e)])})});
+ EX.forEach(function(e){paid[e.w]=(paid[e.w]||0)+e.a});
+ if(rows.length<2){XLMSG=scope==="me"?"沒有跟你有關的記帳可以匯出":"還沒有記帳可以匯出";renderMoney();return}
+ rows[0][12]={v:"匯率（日圓→台幣）",s:1};rows[0][13]=rate>0?{v:rate,s:3}:null;rows[1][12]="改這格，台幣欄會自動重算（目前："+(rate>0?"自動／手動匯率":"尚未取得匯率，請自行填入")+"）";
+ var last=rows.length,names=Object.keys(who);if(scope==="me")names=[ME];else MEM.concat(Object.keys(paid)).forEach(function(n){if(names.indexOf(n)<0)names.push(n)});
+ var S2=[["姓名","實際花費(日幣)","實際花費(台幣)","先付(日幣)","差額(日幣)：正＝還可收回，負＝需付出"].map(function(h){return{v:h,s:1}})];
+ names.forEach(function(n,i){var r=i+2,ow=who[n]||0,pd=paid[n]||0;S2.push([n,{f:"SUMIF('"+SN+"'!$A$2:$A$"+last+",A"+r+",'"+SN+"'!$D$2:$D$"+last+")",v:ow,s:2},{f:"IF('"+SN+"'!$N$1=\"\",\"\",ROUND(B"+r+"*'"+SN+"'!$N$1,0))",v:rate>0?Math.round(ow*rate):"",s:2},{v:pd,s:2},{f:"D"+r+"-B"+r,v:pd-ow,s:2}])});
+ var bytes=buildXlsx([{name:SN,rows:rows,cols:[14,16,18,12,12,16,12,22,14,14,26,3,22,10],filter:"A1:K"+last},{name:"每人統計",rows:S2,cols:[12,16,16,14,30]}]);
+ var d=new Date(),ymd=d.getFullYear()+("0"+(d.getMonth()+1)).slice(-2)+("0"+d.getDate()).slice(-2),fn="東京記帳_"+(scope==="me"?ME:"全部")+"_"+ymd+".xlsx",blob=new Blob([bytes],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),a=document.createElement("a");
+ a.href=URL.createObjectURL(blob);a.download=fn;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);
+ XLMSG="已匯出 "+(rows.length-1)+" 列："+fn+(rate>0?"":"（沒有匯率，台幣欄是空的，可在 Excel 填入匯率）");renderMoney()}
 function startEdit(id){var e=EX.filter(function(x){return String(x.id)===String(id)})[0];if(!e)return;
- FS.editId=e.id;FS.d=e.d;FS.s=e.s;FS.a=String(e.a);FS.p=e.p;FS.w=e.w;FS.n=e.n||"";FS.msg="";
+ FS.editId=e.id;FS.d=e.d;FS.s=e.s;FS.a=String(e.a);FS.p=e.p;FS.w=e.w;FS.n=e.n||"";FS.i=e.i||"";FS.msg="";
  var sh=shOf(e);FS.pt={};MEM.forEach(function(n){if(n in sh)FS.pt[n]=(e.m==="custom"?String(Math.round(sh[n]*100)/100):"")});
  mTab="add";renderMoney();window.scrollTo(0,0)}
 function addEx(e){if(DB){DB.collection("trips/"+TRIP+"/expenses").doc(String(e.id)).set(e)}else{var k=EX.findIndex(function(x){return String(x.id)===String(e.id)});if(k>=0)EX[k]=e;else EX.push(e);sv("tokyo-ex",EX);renderDay(curDay);renderMoney()}}
